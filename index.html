@@ -1852,6 +1852,22 @@ gate.open(function (accountLanguage) {
     });
   }
 
+  /** Год таблицы, которую подключили или создали последней. Помним в браузере, до возврата к текущему году или до Нового года. */
+  function keepYear(data) {
+    const today = parse(data.today).year;
+    try {
+      if (data.year === today) { localStorage.removeItem('calendar-year'); return; }
+      localStorage.setItem('calendar-year', JSON.stringify({ account: $('menu-account').textContent, year: data.year, today: today }));
+    } catch (error) { /* Без хранилища откроется текущий год. */ }
+  }
+
+  function keptYear() {
+    try {
+      const kept = JSON.parse(localStorage.getItem('calendar-year')) || {};
+      return kept.account === $('menu-account').textContent && kept.today === new Date().getFullYear() ? kept.year : null;
+    } catch (error) { return null; }
+  }
+
   function accept(data) {
     if (data.setup) {
       const problem = data.setup.state && (data.setup.state !== 'gone' || data.setup.years.length > 0);
@@ -1862,6 +1878,7 @@ gate.open(function (accountLanguage) {
       const today = parse(data.today);
       state.month = today.year === data.year ? today.month : today.year > data.year ? 11 : 0;
     }
+    if (parse(data.today).year === data.year) { keepYear(data); }
     state.data = data;
     state.loadedAt = Date.now();
     if (data.name === '' || !savedLanguage) {
@@ -2236,6 +2253,7 @@ gate.open(function (accountLanguage) {
       call(action, data).then(function (answer) {
         savedLanguage = draft.language;
         accept(answer);
+        if (action !== 'load' && answer.year && answer.today) { keepYear(answer); }
         if (done) { toast(done); }
       }).catch(function (failure) {
         // Экран настройки уже закрыт: ошибку в нём не увидят.
@@ -4609,7 +4627,7 @@ gate.open(function (accountLanguage) {
   });
 
   setLanguage(language);
-  load();
+  load(keptYear());
 });
 </script>
 </body>
