@@ -79,6 +79,7 @@
   .hint { margin-top: 10px; }
 
   .grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+  .calendar .grid { touch-action: pan-y pinch-zoom; }
   .grid .wd { text-align: center; font-size: 13px; color: var(--soft); padding-bottom: 2px; }
   .calendar { padding: 10px 8px; }
   .day {
@@ -3009,6 +3010,7 @@ gate.open(function (accountLanguage) {
       grid.append(cell);
     });
     showTips(grid);
+    stepBySwipe(grid);
     // Подсказка о цветах и знаках: только о том, что есть в этом месяце.
     const legend = Object.keys(SIGNS).filter(function (type) { return grid.querySelector('.day .sign.' + type); }).map(function (type) {
       return el('span', {}, [sign(type, true), type === 'work' ? t('Отработано') : words().types[type].full]);
@@ -3020,6 +3022,52 @@ gate.open(function (accountLanguage) {
       grid,
       legend.length > 0 && el('div', { class: 'legend' }, legend)
     ]);
+  }
+
+  /** Свайп по дням: влево следующий месяц, вправо предыдущий. От самого края экрана не ловим, там жест «Назад» телефона. */
+  function stepBySwipe(grid) {
+    const EDGE = 24;
+    let start = null;
+    let shift = 0;
+    const isPossible = function () { return !$(shift < 0 ? 'next' : 'prev').disabled; };
+    const reset = function () {
+      start = null;
+      shift = 0;
+      grid.style.transform = '';
+      grid.parentNode.style.overflow = '';
+    };
+    grid.addEventListener('touchstart', function (event) {
+      reset();
+      const touch = event.touches[0];
+      if (event.touches.length === 1 && touch.clientX > EDGE && touch.clientX < innerWidth - EDGE) { start = touch; }
+    }, { passive: true });
+    grid.addEventListener('touchmove', function (event) {
+      if (!start) { return; }
+      const x = event.touches[0].clientX - start.clientX;
+      const y = event.touches[0].clientY - start.clientY;
+      if (event.touches.length > 1 || !$('tip').hidden) { reset(); return; }
+      if (shift === 0) {
+        if (Math.hypot(x, y) < 10) { return; }
+        // Палец ведут вниз или вверх: это прокрутка страницы.
+        if (Math.abs(x) < Math.abs(y) * 1.5) { start = null; return; }
+        grid.parentNode.style.overflow = 'hidden';
+      }
+      shift = x || 1;
+      const limit = isPossible() ? 70 : 14;
+      grid.style.transform = 'translateX(' + Math.max(-limit, Math.min(limit, shift / 2)) + 'px)';
+    }, { passive: true });
+    grid.addEventListener('touchend', function () {
+      const direction = shift < 0 ? 1 : -1;
+      const isDone = start && Math.abs(shift) >= 50 && isPossible();
+      reset();
+      if (!isDone) { return; }
+      step(direction);
+      const fresh = document.querySelector('.calendar .grid');
+      if (fresh && fresh.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        fresh.animate([{ transform: 'translateX(' + direction * 24 + 'px)', opacity: 0.3 }, { transform: 'none', opacity: 1 }], { duration: 160, easing: 'ease-out' });
+      }
+    });
+    grid.addEventListener('touchcancel', reset);
   }
 
   /** Название праздника без пояснения в скобках: так оно помещается в ячейку. */
