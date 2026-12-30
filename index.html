@@ -1157,7 +1157,7 @@
 <dialog id="share-dialog" aria-labelledby="share-title">
   <h2 id="share-title" tabindex="-1" autofocus style="outline: 0">Поделиться приложением</h2>
   <div class="quote"><p>Наведите на код камеру другого телефона или отправьте ссылку.</p></div>
-  <svg class="qr" viewBox="0 0 61 61" shape-rendering="crispEdges" role="img" aria-label="QR-код со ссылкой на приложение"><path id="qr-path"/></svg>
+  <svg class="qr" viewBox="0 0 41 41" shape-rendering="crispEdges" role="img" aria-label="QR-код со ссылкой на приложение"><path id="qr-path"/></svg>
   <label class="field" style="margin-top: 14px">Ссылка<input type="text" id="share-url" readonly></label>
   <button type="button" class="small" id="share-copy">Скопировать ссылку</button>
   <div class="quote"><p>У каждого будет свой календарь.</p><p hidden>У каждого будет свой календарь. Ваши данные по этой ссылке никто не увидит.</p></div>
@@ -2835,6 +2835,7 @@ gate.open(function (accountLanguage) {
       return el('button', { type: 'button', onclick: function () { $('menu-dialog').close(); action(); } }, [icon(picture), el('span', { text: name })]);
     };
     $('menu-version').textContent = 'v' + HISTORY[0].version;
+    $('menu-foot').replaceChildren(footItem('share', t('Поделиться'), shareApp), footItem('qr', t('QR-код'), openShare));
     appTheme.apply();
     $('menu-dialog').showModal();
     fitTitle();
@@ -4209,12 +4210,10 @@ gate.open(function (accountLanguage) {
 
   // ---------- Поделиться и обратная связь ----------
 
-  // Обычный адрес …/macros/s/…/exec даёт ошибку, если в браузере несколько аккаунтов Google. Адрес с /a/~/ их выдерживает,
-  // но сам не показывает вход тому, кто не вошёл. Поэтому ссылка идёт через страницу входа: вошедших она пропускает сразу.
   // QR-код в share-dialog сделан из этой же ссылки: сменится она, нужно сделать новый код.
-  const APP_LINK = location.origin + location.pathname;
-  // Строки QR-кода: число в системе 36, в нём 53 двоичных знака, 1 это чёрная клетка.
-  const APP_QR = '0';
+  const APP_LINK = 'https://salary-calendar.github.io/';
+  // Строки QR-кода: число в системе 36, в нём 33 двоичных знаков, 1 это чёрная клетка.
+  const APP_QR = '3x0sqyn 20glsu9 2vagva5 2vc6a1p 2vcu7od 20l3add 3xbl6yn eifpc 8f59pe 6snca 394z67u ipf89f 277p03 2fzub2 3v1mrve 8wmvpt 2c5xqoj vt7cf4 1w2u1wq e1yo8y a864t6 2oay0ti 7yqss2 vasmwy 3qxyjg3 dy1wc 3x9yp8y 20ifr4j 2vnt52o 2vh21yq 2v93xso 208rf3k 3x4ltbd';
   const APP_MAIL = '';
 
   /** Системное окно «Поделиться». Где браузер его не даёт, открывается своё окно со ссылкой и кодом. */
@@ -4230,7 +4229,7 @@ gate.open(function (accountLanguage) {
     $('share-url').value = APP_LINK;
     $('share-error').textContent = '';
     $('qr-path').setAttribute('d', APP_QR.split(' ').map(function (row, y) {
-      return parseInt(row, 36).toString(2).padStart(53, '0').replace(/./g, function (cell, x) {
+      return parseInt(row, 36).toString(2).padStart(33, '0').replace(/./g, function (cell, x) {
         return cell === '1' ? 'M' + (x + 4) + ' ' + (y + 4) + 'h1v1h-1z' : '';
       });
     }).join(''));
