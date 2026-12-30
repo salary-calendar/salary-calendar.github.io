@@ -2070,7 +2070,7 @@ gate.open(function (accountLanguage) {
         counter(1),
         el('h1', { text: t('Выберите язык') }),
         setup.state === 'gone' && el('p', { class: 'note', text: t('Прежняя таблица за {0} год не найдена, похоже, её удалили с Google Диска. Настройте календарь заново: название и год можно изменить.', setup.year) }),
-        el('div', { class: 'languages' }, Object.keys(LANGUAGES).map(function (code) {
+        el('div', { class: 'languages' }, ['en', 'pl', 'ru'].map(function (code) {
           return el('button', { type: 'button', lang: code, 'aria-pressed': code === language, text: LANGUAGES[code].label, onclick: function () {
             setLanguage(code);
             draft.language = code;
@@ -4174,7 +4174,7 @@ gate.open(function (accountLanguage) {
   // ---------- Язык и название ----------
 
   function openSettings() {
-    $('settings-language').replaceChildren.apply($('settings-language'), Object.keys(LANGUAGES).map(function (code) {
+    $('settings-language').replaceChildren.apply($('settings-language'), ['en', 'pl', 'ru'].map(function (code) {
       return el('option', { value: code, text: LANGUAGES[code].label });
     }));
     $('settings-language').value = language;
