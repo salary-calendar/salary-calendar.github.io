@@ -606,10 +606,16 @@
     let renewing = null;
     let google = null;
 
+    // Экран входа идёт за языком браузера, а в открытом календаре действует язык, выбранный в нём.
+    let isInside = false;
+    function language() {
+      const code = isInside && saved.language || navigator.language.slice(0, 2).toLowerCase();
+      return TEXTS[code] ? code : 'en';
+    }
+
     function text(key) {
       const values = Array.prototype.slice.call(arguments, 1);
-      const code = saved.language || navigator.language.slice(0, 2).toLowerCase();
-      return (TEXTS[code] || TEXTS.en)[key].replace(/\{(\d)\}/g, function (place, index) { return values[index]; });
+      return TEXTS[language()][key].replace(/\{(\d)\}/g, function (place, index) { return values[index]; });
     }
 
     const isFresh = function () { return Boolean(token.value) && token.until - Date.now() > 3 * 60 * 1000; };
@@ -846,6 +852,7 @@
         return start(token.value).then(function (hello) {
           if (hello.account !== saved.account) { delete saved.name; delete saved.photo; }
           Object.assign(saved, hello);
+          isInside = true;
           write(localStorage, 'calendar', saved);
           document.documentElement.lang = saved.language || document.documentElement.lang;
           const account = document.getElementById('menu-account');
@@ -870,6 +877,7 @@
         });
       };
       const show = function (message) {
+        document.documentElement.lang = language();
         const problem = make('p', { className: 'error', textContent: message || '' });
         const button = function (content, choose, look) {
           const node = make('button', { type: 'button', className: look }, content);
