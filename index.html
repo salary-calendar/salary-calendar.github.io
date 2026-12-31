@@ -70,6 +70,8 @@
   .month { display: grid; gap: 12px; }
   .soft { color: var(--soft); font-size: 14px; }
   .net { font-size: 34px; line-height: 1.15; font-weight: 700; }
+  .net-hold { width: fit-content; max-width: 100%; border-radius: 8px; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
+  .net-hold.planned .net { color: var(--accent); }
   .facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
   .facts b { display: block; font-size: 17px; }
   .primary { background: var(--accent); color: var(--on-accent); font-weight: 600; padding: 0 16px; }
@@ -1410,6 +1412,10 @@
     'Месяц': ['Month', 'Miesiąc'],
     'На вашем Google Диске появится папка «{0}», а в ней личная таблица. Она закрыта от других людей, если вы сами не дадите к ней доступ. Расчёт сделан для трудового договора в Польше (umowa o pracę).': ['A folder called “{0}” with your personal spreadsheet will appear in your Google Drive. Other people cannot see it unless you share it yourself. The calculation is for an employment contract in Poland (umowa o pracę).', 'Na Twoim Dysku Google pojawi się folder „{0}”, a w nim osobisty arkusz. Inne osoby go nie zobaczą, dopóki sam(a) go nie udostępnisz. Obliczenia dotyczą umowy o pracę w Polsce.'],
     'На вашем Google Диске появится личная таблица. Она закрыта от других людей, если вы сами не дадите к ней доступ. Расчёт сделан для трудового договора в Польше (umowa o pracę).': ['A personal spreadsheet will appear in your Google Drive. Other people cannot see it unless you share it yourself. The calculation is for an employment contract in Poland (umowa o pracę).', 'Na Twoim Dysku Google pojawi się osobisty arkusz. Inne osoby go nie zobaczą, dopóki sam(a) go nie udostępnisz. Obliczenia dotyczą umowy o pracę w Polsce.'],
+    'Предварительно, вместе с планом смен': ['Estimate, including the shift plan', 'Wstępnie, razem z planem zmian'],
+    'Внесено {0}, по плану ещё {1}': ['Entered {0}, planned {1} more', 'Wpisano {0}, według planu jeszcze {1}'],
+    'В плане этого месяца нет смен, которые ещё не внесены.': ['This month’s plan has no shifts still to be entered.', 'W planie tego miesiąca nie ma zmian, które nie są jeszcze wpisane.'],
+    'Предварительную сумму посчитать нельзя: формулы в таблице изменены.': ['The estimate cannot be calculated: the formulas in the spreadsheet were changed.', 'Nie można obliczyć wstępnej kwoty: formuły w arkuszu zostały zmienione.'],
     'На руки': ['Net pay', 'Na rękę'],
     'На руки, по внесённым часам': ['Net pay for the hours entered', 'Na rękę, za wpisane godziny'],
     'На этом языке будут приложение и ваша таблица. Язык можно сменить позже в меню.': ['The app and your spreadsheet will use this language. You can change it later in the menu.', 'W tym języku będą aplikacja i Twój arkusz. Język można później zmienić w menu.'],
@@ -2967,8 +2973,7 @@ gate.open(function (accountLanguage) {
     const norm = (month.norm - month.unpaid * month.dayHours) * 60;
     const balance = toMinutes(month.balance);
     return el('section', { class: 'card' }, [
-      el('p', { class: 'soft', text: isCurrent && month.terms.deduct !== false ? t('На руки, по внесённым часам') : t('На руки') }),
-      el('p', { class: 'net', text: '≈ ' + money(month.net) }),
+      renderPay(month, isCurrent && month.terms.deduct !== false ? t('На руки, по внесённым часам') : t('На руки')),
       el('div', { class: 'facts' }, [
         fact(t('Часы'), clock(toMinutes(month.total)), t('из {0}', clock(norm))),
         fact(t('Баланс'), signed(balance, clock(balance))),
@@ -2983,6 +2988,145 @@ gate.open(function (accountLanguage) {
         el('button', { type: 'button', class: 'settings', onclick: openTerms }, [icon('month'), el('span', { text: t('Настройки месяца') })])
       ])
     ]);
+  }
+
+  /** Сумма на руки. При удержании пальцем или мышью вместо неё видна предварительная, со сменами из плана. Нажатие возвращает обычную. */
+  function renderPay(month, name) {
+    const label = el('p', { class: 'soft', text: name });
+    const sum = el('p', { class: 'net', text: '≈ ' + money(month.net) });
+    const note = el('p', { class: 'soft', hidden: '' });
+    const box = el('div', { class: 'net-hold' }, [label, sum, note]);
+    if (month.days[0].schedule === undefined || month.net === null) { return box; }
+    let timer;
+    let start = null;
+    let isHeld = false;
+    const show = function (isPlanned) {
+      const pay = isPlanned && planPay(month);
+      if (isPlanned && !pay.net) { toast(pay.error); return; }
+      box.classList.toggle('planned', isPlanned);
+      box.setAttribute('aria-pressed', isPlanned);
+      label.textContent = isPlanned ? t('Предварительно, вместе с планом смен') : name;
+      sum.textContent = '≈ ' + money(isPlanned ? pay.net : month.net);
+      note.hidden = !isPlanned;
+      note.textContent = isPlanned ? t('Внесено {0}, по плану ещё {1}', clock(pay.entered), clock(pay.planned)) : '';
+    };
+    const toggle = function () { show(!box.classList.contains('planned')); };
+    const stop = function () { clearTimeout(timer); start = null; };
+    box.setAttribute('role', 'button');
+    box.setAttribute('tabindex', '0');
+    box.setAttribute('aria-pressed', 'false');
+    box.addEventListener('pointerdown', function (event) {
+      stop();
+      isHeld = false;
+      if (event.button !== 0) { return; }
+      start = event;
+      timer = setTimeout(function () { isHeld = true; toggle(); }, 450);
+    });
+    box.addEventListener('pointermove', function (event) {
+      if (start && Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY) > 10) { stop(); }
+    });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (type) { box.addEventListener(type, stop); });
+    box.addEventListener('click', function () {
+      if (!isHeld && box.classList.contains('planned')) { show(false); }
+      isHeld = false;
+    });
+    box.addEventListener('contextmenu', function (event) { if (start || isHeld) { event.preventDefault(); } });
+    box.addEventListener('keydown', function (event) {
+      if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggle(); }
+    });
+    return box;
+  }
+
+  /** Предварительная сумма месяца: внесённые дни и смены из плана там, где ещё ничего не внесено. В таблицу ничего не пишет. */
+  function planPay(month) {
+    const extra = [];
+    month.days.forEach(function (day, index) {
+      const time = plannedShift(state.month, index + 1).split('–');
+      if (day.type === 'work' ? day.end : day.type !== 'empty') { return; }
+      if (day.type === 'work') {
+        // Приход внесён, ухода ещё нет: уход берём из плана.
+        if (time.length === 2 && time[1] !== day.start) { extra[index] = Object.assign({}, day, { end: time[1] }); }
+      } else if (time.length === 2) {
+        extra[index] = Object.assign({}, day, { type: 'work', start: time[0], end: time[1] });
+      } else if (day.schedule) {
+        // Рабочий день отмечен без времени: считаем обычный день.
+        extra[index] = Object.assign({}, day, { type: 'work', minutes: month.dayHours * 60 });
+      }
+    });
+    if (extra.length === 0) { return { error: t('В плане этого месяца нет смен, которые ещё не внесены.') }; }
+    // Сначала повторяем расчёт самой таблицы. Не сошлось, значит формулы в ней меняли, и предварительная сумма была бы неверной.
+    const isLawful = [true, false].find(function (kind) { return Math.abs(countPay(month, month.days, kind).net - month.net) < 0.03; });
+    if (isLawful === undefined) { return { error: t('Предварительную сумму посчитать нельзя: формулы в таблице изменены.') }; }
+    const now = countPay(month, month.days, isLawful);
+    const full = countPay(month, month.days.map(function (day, index) { return extra[index] || day; }), isLawful);
+    return { net: full.net, entered: now.minutes, planned: full.minutes - now.minutes };
+  }
+
+  /** Расчёт листа месяца из таблицы, строки J30–J41. isLawful: с больничного не берут взносы, см. appAddBase_ на сервере. */
+  function countPay(month, days, isLawful) {
+    const terms = month.terms;
+    const taxes = state.data.taxes;
+    const round = function (value, digits) {
+      const power = Math.pow(10, digits);
+      return Math.sign(value) * Math.round(Math.abs(value) * power + 1e-7) / power;
+    };
+    const isHourly = terms.payType === 'HOUR';
+    const norm = month.norm;
+    const salary = isHourly ? month.salary * norm : month.salary;
+    const rate = salary / norm;
+    const off = month.unpaid * month.dayHours;
+    const step = terms.round ? terms.roundMinutes : 1;
+    const from = toMinutes(terms.nightStart);
+    const to = toMinutes(terms.nightEnd) + (toMinutes(terms.nightEnd) <= from ? 1440 : 0);
+    const worked = [0, 0, 0, 0];
+    const own = [0, 0];
+    let minutes = month.vacation * month.dayHours * 60;
+    let night = 0;
+    let ownPay = 0;
+    days.forEach(function (day, index) {
+      if (day.type !== 'work' || (!day.end && !day.minutes)) { return; }
+      let length = day.minutes;
+      if (!length) {
+        const start = Math.ceil(toMinutes(day.start) / step) * step;
+        const end = Math.floor((toMinutes(day.end) + (toMinutes(day.end) < toMinutes(day.start) ? 1440 : 0)) / step) * step;
+        length = end - start - (terms.breakOn ? terms.breakMinutes : 0);
+        night += Math.max(0, Math.min(length, [-1440, 0, 1440].reduce(function (sum, shift) {
+          return sum + Math.max(0, Math.min(end, to + shift) - Math.max(start, from + shift));
+        }, 0)));
+      }
+      minutes += length;
+      const kind = dayKind(state.month, index + 1, day);
+      if (day.extra !== null) {
+        own[kind > 0 ? 1 : 0] += length / 60;
+        ownPay += length / 60 * day.extra * rate;
+      } else { worked[kind] += length / 60; }
+    });
+
+    const hours = minutes / 60;
+    const over = Math.max(0, round(hours - (norm - off), 6));
+    let rest = over - Math.min(over, own[1]);
+    const part = [0, 0, 0, 0];
+    [3, 2, 1].forEach(function (kind) {
+      part[kind] = Math.min(rest, worked[kind]);
+      rest -= part[kind];
+    });
+    part[0] = Math.max(0, Math.min(rest, hours - worked[1] - worked[2] - worked[3] - own[0] - own[1]));
+    const overtime = (over + part[0] * terms.overtimeWeek + part[1] * terms.overtimeSat + part[2] * terms.overtimeSun + part[3] * terms.overtimeHol) * rate;
+    const nightRate = !terms.night ? 0 : round(terms.nightBase === 'FIX' ? terms.nightFixed :
+      terms.nightRate * (terms.nightBase === 'OWN' ? rate : taxes.minWage / (norm * 40 / terms.hours)), 2);
+    const vacation = month.vacation * month.dayHours;
+    const short = terms.deduct || isHourly ? Math.max(0, round(norm - off - hours, 4)) : 0;
+    const gross = (norm - vacation) * rate - month.sick * (isHourly ? month.dayHours * rate : salary / 30) + vacation * rate * (isHourly ? 1 : 1.025) +
+      overtime + ownPay + round(night / 60 * nightRate, 2) + month.bonus + month.sickPay - (off + short) * rate;
+
+    const base = isLawful ? Math.max(0, gross - month.sickPay) : gross;
+    const pension = round(base * taxes.pension, 2);
+    const social = pension + round(base * taxes.disability, 2) + round(base * taxes.sickness, 2);
+    const health = round((gross - social) * taxes.health, 2);
+    const pit = Math.max(0, round(round(gross - social - taxes.deduction, 0) * taxes.pit - (terms.pit2 ? 300 : 0), 0));
+    const ppk = terms.ppkOn && taxes.pension > 0 ? round(pension / taxes.pension * terms.ppkRate, 2) : 0;
+    const laundry = terms.laundry ? round(terms.laundryAmount / norm * (hours - vacation), 2) : 0;
+    return { net: gross - social - health - pit - ppk + laundry, minutes: minutes };
   }
 
   function fact(name, value, hint) {
