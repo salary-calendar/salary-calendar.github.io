@@ -3080,7 +3080,8 @@ gate.open(function (accountLanguage) {
     const to = toMinutes(terms.nightEnd) + (toMinutes(terms.nightEnd) <= from ? 1440 : 0);
     const worked = [0, 0, 0, 0];
     const own = [0, 0];
-    let minutes = month.vacation * month.dayHours * 60;
+    // Дни отпуска и больничного таблица засчитывает как обычный день.
+    let minutes = (month.vacation + month.sick) * month.dayHours * 60;
     let night = 0;
     let ownPay = 0;
     days.forEach(function (day, index) {
